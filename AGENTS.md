@@ -2,10 +2,17 @@
 
 Planned Auction House window for Friheim, as a client UI plugin built on
 `friheim-ui-sdk`. Friheim is a free, no-pay-to-win Ragnarok Online Renewal
-server family (Pure 1–5x, Swift 6–20x, Storm 50–100x; first server: Midgard
-Pure). The Auction House **replaces alt vending**: one storefront per
+server family (Pure/Swift/Storm; first server: Midgard Pure). The
+1–5x / 6–20x / 50–100x figures are internal design bands: each server's
+exact rate is set by Friheim and fixed for everyone — players choose a
+server, never an XP rate. The Auction House **replaces alt vending**: one storefront per
 account, offline sales, fixed prices and buy orders, search and price
 history.
+
+**Language rule (Allan, 2026-12-25):** Friheim product and repos are
+English-first; translations are generated later from the English source.
+Conversation/memory with Allan stay pt-PT; do not write new product or
+repo text in Portuguese.
 
 **Status: architecture TODO, not implemented yet.** This repo is README/TODO
 only until the `friheim-ui-sdk` host API exists. Do not scaffold the crate or
@@ -26,7 +33,7 @@ Does not belong here:
   mail/storage delivery, anti-abuse. Reuse only the useful legacy rAthena
   Auction System base (escrow, expiry, mail delivery) on the server side.
 - Packet definitions/encoding → client host + server protocol
-  (PACKETVER 20220406), versioned with the SDK.
+  (PACKETVER 20250402), versioned with the SDK.
 - Distribution/update → `friheim-launcher`; assets → `friheim-assets`;
   translation strings → `friheim-translation`.
 
