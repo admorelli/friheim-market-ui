@@ -5,147 +5,230 @@
 //! and history. All rules live on the server
 //! (`npc/custom/friheim/auction_house.txt` in friheim-server); this crate
 //! only turns window actions into intent lines for the graphical window
-//! protocol (CZ 0x0F01 intent / ZC 0x0F02 BEGIN/UNIT/ROW/END data). The
+//! protocol (CZ 0x0F01 intent / ZC 0x0F02 BEGIN/ROW/END data). The
 //! shipped client window (`src/ui/auction.rs` in friheim-client) mirrors
 //! these actions; `/ah` and `/auction` open it. Nothing goes through chat.
 //!
-//! Multiple payment units (protocol v2, backwards compatible; the full
-//! contract is `docs/auction-house-units.md`): a listing, buy order or
-//! claim is priced in ONE unit — zeny, an episode coin/token, another
-//! valuable (Blessings included), a named barter item, credits earned
-//! through gameplay, or cosmetic credits (separate, cosmetics only).
-//! Units never convert into each other: no exchange rate, no combined
-//! total, and price sorting groups by unit. The server advertises the
-//! units it accepts with `UNIT` lines; until it does, only zeny intents
-//! (the exact v1 lines) may be sent.
+//! Multiple currencies (the full contract is
+//! `docs/auction-house-currencies.md`, mirroring the deployed server):
+//! a listing, buy order or claim is priced in ONE currency — zeny, an
+//! episode coin/token or other valuable as an item currency
+//! (`blacksmith_blessing`, `mora_coin`, …), any stackable item as
+//! `barter_<item id>`, earned credits (gameplay only, never bought), or
+//! cosmetic credits (separate balance, costume items only). Currencies
+//! never convert into each other: no exchange rate, no combined total,
+//! and price sorting groups by currency. The `currencies` intent answers
+//! the catalogue plus this player's balance per currency; until that
+//! snapshot arrives only zeny intents (the exact v1 lines) may be sent.
 
-/// One payment unit in the extensible catalogue. Built-ins below are the
-/// display fallback; the server's `UNIT` lines add/rename/enable units
-/// and carry balances, so new episode tokens need no client patch.
+/// One currency in the server catalogue (`friheim_ah_currency`), plus
+/// the client-side `barter` pseudo-entry. Built-ins below mirror the
+/// seeded catalogue as a display fallback; the server's `currencies`
+/// snapshot is the authority on label, kind, backing item, enabled,
+/// tax, max price and balance, so a new catalogue row (a new episode
+/// token) needs no client patch.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unit {
-    pub id: String,
+pub struct Currency {
+    /// Catalogue code (`zeny`, `mora_coin`, `earned_credit`, …), at
+    /// most 32 characters; `barter` for the pseudo-entry.
+    pub code: String,
     pub label: String,
-    /// currency | episode | valuable | barter | earned | cosmetic
-    pub category: String,
-    /// Backing item for item-backed units; 0 for zeny/credits/barter.
+    /// zeny | item | earned_credit | cosmetic_credit | barter
+    pub kind: String,
+    /// Backing item for item currencies; 0 for zeny/credits/barter.
     pub item_id: u32,
     /// Server-sent balance; `None` = unknown, never a guessed zero.
     pub balance: Option<u64>,
-    /// The server advertised this unit as accepted. Only zeny starts so.
+    /// The server advertised this currency as accepted in its
+    /// `currencies` snapshot. Only zeny starts so.
     pub enabled: bool,
+    /// Sale tax in this currency, in percent (seller-paid sink).
+    pub tax_percent: u32,
+    /// Highest price per unit the server accepts in this currency.
+    pub max_price: u64,
 }
 
-impl Unit {
-    fn builtin(id: &str, label: &str, category: &str, item_id: u32) -> Self {
+impl Currency {
+    fn builtin(
+        code: &str,
+        label: &str,
+        kind: &str,
+        item_id: u32,
+        tax_percent: u32,
+        max_price: u64,
+    ) -> Self {
         Self {
-            id: id.to_owned(),
+            code: code.to_owned(),
             label: label.to_owned(),
-            category: category.to_owned(),
+            kind: kind.to_owned(),
             item_id,
             balance: None,
-            enabled: id == "zeny",
+            enabled: code == "zeny",
+            tax_percent,
+            max_price,
         }
     }
 
-    /// Parse one server `UNIT` line:
-    /// `UNIT id category label item_id [balance|-1] [enabled 0|1]`.
-    pub fn parse_line(line: &str) -> Option<Self> {
+    /// Parse one catalogue row of the `currencies` answer:
+    /// `ROW currency <code> <item_id> <label> <enabled> <tax_percent>
+    /// <kind> <max_price>` (tab-separated). Balance arrives on its own
+    /// row (see [`Balance::parse_row`]), so it starts unknown here.
+    pub fn parse_row(line: &str) -> Option<Self> {
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() < 5 || fields[0] != "UNIT" || fields[1].is_empty() || fields[1].len() > 48 {
+        if fields.len() < 9 || fields[0] != "ROW" || fields[1] != "currency" {
+            return None;
+        }
+        let code = fields[2].trim();
+        if code.is_empty() || code.len() > 32 {
             return None;
         }
         Some(Self {
-            id: fields[1].to_owned(),
-            category: fields[2].trim().to_owned(),
-            label: fields[3].chars().take(48).collect(),
-            item_id: fields[4].parse().unwrap_or(0),
-            balance: fields
-                .get(5)
-                .and_then(|value| value.parse::<i64>().ok())
-                .filter(|value| *value >= 0)
-                .map(|value| value as u64),
-            enabled: fields.get(6).is_none_or(|value| *value != "0"),
+            code: code.to_owned(),
+            item_id: fields[3].parse().unwrap_or(0),
+            label: fields[4].chars().take(48).collect(),
+            enabled: fields[5] != "0",
+            tax_percent: fields[6].parse().unwrap_or(0),
+            kind: fields[7].trim().to_owned(),
+            max_price: fields[8].parse().unwrap_or(0),
+            balance: None,
         })
     }
 }
 
-/// The built-in catalogue; item IDs from the renewal item DB
-/// (friheim-server `db/re/item_db_etc.yml`). Mirrors the client window.
-pub fn builtin_units() -> Vec<Unit> {
+/// This player's balance in one currency, from the `currencies` answer:
+/// `ROW balance <code> <item_id> <label> <amount> 0 <kind> 0`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Balance {
+    pub code: String,
+    pub item_id: u32,
+    pub label: String,
+    pub amount: u64,
+    pub kind: String,
+}
+
+impl Balance {
+    pub fn parse_row(line: &str) -> Option<Self> {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() < 9 || fields[0] != "ROW" || fields[1] != "balance" {
+            return None;
+        }
+        let code = fields[2].trim();
+        if code.is_empty() || code.len() > 32 {
+            return None;
+        }
+        Some(Self {
+            code: code.to_owned(),
+            item_id: fields[3].parse().unwrap_or(0),
+            label: fields[4].chars().take(48).collect(),
+            amount: fields[5].parse().unwrap_or(0),
+            kind: fields[7].trim().to_owned(),
+        })
+    }
+}
+
+/// The built-in catalogue, in the server's seeded sort order; item IDs
+/// and caps from `friheim_ah_currency`'s seed rows. Mirrors the client
+/// window. The `barter` pseudo-entry is last: it has no catalogue row,
+/// the seller/buyer names the item and the code sent is
+/// `barter_<item id>` (server-validated, 5% tax, max price 100,000).
+pub fn builtin_currencies() -> Vec<Currency> {
     [
-        ("zeny", "Zeny", "currency", 0),
-        ("credits_earned", "Credits (earned in game)", "earned", 0),
-        ("credits_cosmetic", "Cosmetic Credits", "cosmetic", 0),
-        ("blessings", "Blessings", "valuable", 6635), // Blacksmith Blessing
-        ("barter", "Barter (name an item)", "barter", 0),
-        ("manuk_coin", "Manuk Coin", "episode", 6080),
-        ("splendide_coin", "Splendide Coin", "episode", 6081),
-        ("mora_coin", "Mora Coin", "episode", 6380),
-        ("eden_merit_badge", "Eden Merit Badge", "episode", 6495),
-        ("temporal_crystal", "Temporal Crystal", "episode", 6607),
-        ("coagulated_spell", "Coagulated Spell", "episode", 6608),
+        ("zeny", "Zeny", "zeny", 0, 5, 500_000_000),
         (
-            "geffen_coin",
-            "Geffen Coin (Magic Tournament)",
-            "episode",
+            "blacksmith_blessing",
+            "Blacksmith Blessing",
+            "item",
+            6635,
+            5,
+            10_000,
+        ),
+        ("mora_coin", "Mora Coin", "item", 6380, 5, 100_000),
+        ("manuk_coin", "Manuk Coin", "item", 6080, 5, 100_000),
+        ("splendide_coin", "Splendide Coin", "item", 6081, 5, 100_000),
+        (
+            "eden_merit_badge",
+            "Eden Merit Badge",
+            "item",
+            6495,
+            5,
+            100_000,
+        ),
+        ("kvm_badge", "KVM Badge", "item", 6376, 5, 100_000),
+        ("war_badge", "War Badge", "item", 7773, 5, 100_000),
+        (
+            "geffen_magic_coin",
+            "Geffen Magic Coin",
+            "item",
             6671,
+            5,
+            100_000,
         ),
-        ("gray_shard", "Gray Shard", "episode", 6672),
-        ("honor_token", "Honor Token", "episode", 6919),
-        ("charleston_parts", "Charleston Parts", "episode", 6752),
+        ("gray_shard", "Gray Shard", "item", 6672, 5, 100_000),
         (
-            "schwarz_honor_token",
-            "Schwarz's Honor Token",
-            "episode",
-            25155,
+            "temporal_crystal",
+            "Temporal Crystal",
+            "item",
+            6607,
+            5,
+            100_000,
         ),
-        ("illusion_stone", "Illusion Stone", "episode", 25271),
-        ("amethyst_fragment", "Amethyst Fragment", "episode", 1000405),
-        ("snow_flower", "Snow Flower", "episode", 1000608),
-        ("mithril_coin", "Mithril Coin", "valuable", 674),
-        ("platinum_coin", "Platinum Coin", "valuable", 677),
-        ("gold_coin", "Gold Coin", "valuable", 671),
-        ("dead_branch", "Dead Branch", "valuable", 604),
-        ("old_card_album", "Old Card Album", "valuable", 616),
-        ("bloody_branch", "Bloody Branch", "valuable", 12103),
-        ("valor_badge", "Valor Badge", "valuable", 7829),
-        ("bravery_badge", "Bravery Badge", "valuable", 7828),
-        ("kvm_badge", "KVM Badge", "valuable", 6376),
-        ("war_badge", "War Badge", "valuable", 7773),
-        ("siege_guild_coin", "Siege Guild Coin", "valuable", 6615),
-        ("endless_tower_coin", "Endless Tower Coin", "valuable", 6368),
-        ("arena_coin", "Arena Coin", "valuable", 6365),
-        ("gvg_coin", "GvG Coin", "valuable", 6364),
+        ("bloody_coin", "Bloody Coin", "item", 7642, 5, 100_000),
+        (
+            "earned_credit",
+            "Earned Credits",
+            "earned_credit",
+            0,
+            5,
+            1_000_000,
+        ),
+        (
+            "cosmetic_credit",
+            "Cosmetic Credits",
+            "cosmetic_credit",
+            0,
+            0,
+            1_000_000,
+        ),
+        ("barter", "Barter (name an item)", "barter", 0, 5, 100_000),
     ]
     .into_iter()
-    .map(|(id, label, category, item_id)| Unit::builtin(id, label, category, item_id))
+    .map(|(code, label, kind, item_id, tax_percent, max_price)| {
+        Currency::builtin(code, label, kind, item_id, tax_percent, max_price)
+    })
     .collect()
 }
 
 /// How a new listing / buy order is priced. `Zeny` keeps the exact v1
-/// intent; any other unit appends `\t<unit_id>\t<pay_item_id>` and must
-/// only be built for a server-enabled unit (the window enforces that;
-/// the server re-validates regardless).
+/// intent (absent code defaults to zeny server-side); any other
+/// currency appends one trailing `\t<currency_code>` and must only be
+/// built for a server-enabled currency (the window enforces that; the
+/// server re-validates regardless).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Payment {
     Zeny,
-    Unit { unit_id: String, pay_item_id: u32 },
+    Currency { code: String },
 }
 
 impl Payment {
+    /// Price in any stackable item: the dynamic `barter_<item id>` code.
+    pub fn barter(item_id: u32) -> Self {
+        Payment::Currency {
+            code: format!("barter_{item_id}"),
+        }
+    }
+
     fn tail(&self) -> String {
         match self {
             Payment::Zeny => String::new(),
-            Payment::Unit {
-                unit_id,
-                pay_item_id,
-            } => format!("\t{unit_id}\t{pay_item_id}"),
+            Payment::Currency { code } => format!("\t{code}"),
         }
     }
 }
 
-/// One server snapshot row (v1 fields + optional v2 unit tail).
+/// One server snapshot row: the v1 fields plus the appended currency
+/// tail `currency_code currency_item_id` (absent = zeny, old rows).
+/// Catalogue and balance rows of the `currencies` answer are not rows
+/// in this sense; see [`Currency::parse_row`] / [`Balance::parse_row`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub kind: String,
@@ -153,19 +236,22 @@ pub struct Row {
     pub item_id: u32,
     pub name: String,
     pub amount: u64,
-    /// Per listed unit, in `unit_id` units (claims: total proceeds).
+    /// Per listed unit, in `currency_code` units (claims: total).
     pub price: u64,
     pub extra: String,
     pub refine: u32,
-    pub unit_id: String,
-    pub pay_item_id: u32,
-    pub pay_name: String,
+    pub currency_code: String,
+    pub currency_item_id: u32,
 }
 
 impl Row {
     pub fn parse_line(line: &str) -> Option<Self> {
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() < 9 || fields[0] != "ROW" {
+        if fields.len() < 9
+            || fields[0] != "ROW"
+            || fields[1] == "currency"
+            || fields[1] == "balance"
+        {
             return None;
         }
         Some(Self {
@@ -177,58 +263,54 @@ impl Row {
             price: fields[6].parse().unwrap_or(0),
             extra: fields[7].to_owned(),
             refine: fields[8].parse().unwrap_or(0),
-            unit_id: fields
+            currency_code: fields
                 .get(9)
-                .filter(|unit| !unit.is_empty())
-                .map_or_else(|| "zeny".to_owned(), |unit| (*unit).to_owned()),
-            pay_item_id: fields
+                .filter(|code| !code.is_empty())
+                .map_or_else(|| "zeny".to_owned(), |code| (*code).to_owned()),
+            currency_item_id: fields
                 .get(10)
                 .and_then(|item| item.parse().ok())
                 .unwrap_or(0),
-            pay_name: fields
-                .get(11)
-                .map_or_else(String::new, |name| (*name).to_owned()),
         })
     }
 
-    /// The price with its unit always named ("500z", "3 x Mora Coin"):
-    /// a bare number would imply zeny and a conversion that does not exist.
-    pub fn price_label(&self, units: &[Unit]) -> String {
+    /// The price with its currency always named ("500z", "3 x Mora
+    /// Coin", "2 x item 12103" for barter): a bare number would imply
+    /// zeny and a conversion that does not exist.
+    pub fn price_label(&self, currencies: &[Currency]) -> String {
         if self.price == 0 {
             return String::new();
         }
-        if self.unit_id == "zeny" {
+        if self.currency_code == "zeny" {
             return format!("{}z", self.price);
         }
-        let name = if !self.pay_name.is_empty() {
-            self.pay_name.clone()
-        } else {
-            match self.unit_id.as_str() {
-                "credits_earned" => "Credits (earned)".to_owned(),
-                "credits_cosmetic" => "Cosmetic Credits".to_owned(),
-                _ => units
-                    .iter()
-                    .find(|unit| unit.id == self.unit_id)
-                    .map_or_else(|| self.unit_id.clone(), |unit| unit.label.clone()),
-            }
+        let name = match self.currency_code.as_str() {
+            "earned_credit" => "Earned Credits".to_owned(),
+            "cosmetic_credit" => "Cosmetic Credits".to_owned(),
+            code if code.starts_with("barter_") => format!("item {}", self.currency_item_id),
+            code => currencies
+                .iter()
+                .find(|currency| currency.code == code)
+                .map_or_else(|| code.to_owned(), |currency| currency.label.clone()),
         };
         format!("{} x {}", self.price, name)
     }
 }
 
-/// Honest price order: group by unit (first-seen group order), compare
-/// amounts only inside a group. There is no cross-unit ranking.
+/// Honest price order: group by currency (first-seen group order),
+/// compare amounts only inside a group. There is no cross-currency
+/// ranking, because no exchange rate exists.
 pub fn sort_price_grouped(rows: &mut [Row], low_first: bool) {
     let mut groups: Vec<String> = Vec::new();
     for row in rows.iter() {
-        if !groups.contains(&row.unit_id) {
-            groups.push(row.unit_id.clone());
+        if !groups.contains(&row.currency_code) {
+            groups.push(row.currency_code.clone());
         }
     }
     let rank = |row: &Row| {
         groups
             .iter()
-            .position(|unit| unit == &row.unit_id)
+            .position(|code| code == &row.currency_code)
             .unwrap_or(usize::MAX)
     };
     rows.sort_by(|a, b| {
@@ -255,8 +337,10 @@ pub enum Action {
     Mine,
     Claims,
     History,
-    /// Buy `qty` units of a listing (priced in the listing's own unit;
-    /// the server knows it, so the intent needs no unit field).
+    /// The currency catalogue + balances snapshot for the picker.
+    Currencies,
+    /// Buy `qty` units of a listing (priced in the listing's own
+    /// currency; the server knows it, so the intent needs no code).
     Buy {
         listing_id: u64,
         qty: u64,
@@ -289,7 +373,7 @@ pub enum Action {
     Cancel {
         listing_id: u64,
     },
-    /// Claim one proceeds/return entry (in its own unit).
+    /// Claim one proceeds/return entry (in its own currency).
     Claim {
         claim_id: u64,
     },
@@ -320,6 +404,7 @@ impl Action {
             Action::Mine => "mine".to_owned(),
             Action::Claims => "claims".to_owned(),
             Action::History => "history".to_owned(),
+            Action::Currencies => "currencies".to_owned(),
             Action::Buy { listing_id, qty } => format!("buy\t{listing_id}\t{qty}"),
             Action::List {
                 inventory_index,
@@ -355,6 +440,7 @@ mod tests {
         );
         assert_eq!(Action::Search("  ".into()).intent_line(), "browse");
         assert_eq!(Action::Claims.intent_line(), "claims");
+        assert_eq!(Action::Currencies.intent_line(), "currencies");
         assert_eq!(
             Action::Buy {
                 listing_id: 7,
@@ -402,10 +488,10 @@ mod tests {
     }
 
     #[test]
-    fn non_zeny_payments_append_the_v2_tail() {
-        let mora = Payment::Unit {
-            unit_id: "mora_coin".into(),
-            pay_item_id: 6380,
+    fn non_zeny_payments_append_only_the_currency_code() {
+        // One optional trailing currency_code — no item ID field.
+        let mora = Payment::Currency {
+            code: "mora_coin".into(),
         };
         assert_eq!(
             Action::List {
@@ -415,91 +501,136 @@ mod tests {
                 payment: mora
             }
             .intent_line(),
-            "list\t5\t10\t3\tmora_coin\t6380"
+            "list\t5\t10\t3\tmora_coin"
         );
-        let barter = Payment::Unit {
-            unit_id: "barter".into(),
-            pay_item_id: 12103,
-        };
         assert_eq!(
             Action::OrderCreate {
                 item_id: 4001,
                 qty: 1,
                 price: 2,
-                payment: barter
+                payment: Payment::barter(12103)
             }
             .intent_line(),
-            "order_create\t4001\t1\t2\tbarter\t12103"
+            "order_create\t4001\t1\t2\tbarter_12103"
         );
-        let blessings = Payment::Unit {
-            unit_id: "blessings".into(),
-            pay_item_id: 6635,
+        let blessing = Payment::Currency {
+            code: "blacksmith_blessing".into(),
         };
         assert_eq!(
             Action::OrderCreate {
                 item_id: 4001,
                 qty: 1,
                 price: 4,
-                payment: blessings
+                payment: blessing
             }
             .intent_line(),
-            "order_create\t4001\t1\t4\tblessings\t6635"
+            "order_create\t4001\t1\t4\tblacksmith_blessing"
+        );
+        let earned = Payment::Currency {
+            code: "earned_credit".into(),
+        };
+        assert_eq!(
+            Action::List {
+                inventory_index: 5,
+                qty: 1,
+                price: 50,
+                payment: earned
+            }
+            .intent_line(),
+            "list\t5\t1\t50\tearned_credit"
         );
     }
 
     #[test]
-    fn catalogue_and_unit_lines() {
-        let units = builtin_units();
-        assert!(units.iter().find(|unit| unit.id == "zeny").unwrap().enabled);
+    fn catalogue_and_currencies_snapshot_rows() {
+        let currencies = builtin_currencies();
         assert!(
-            units
+            currencies
                 .iter()
-                .filter(|unit| unit.id != "zeny")
-                .all(|unit| !unit.enabled),
-            "only zeny is enabled until the server says so"
+                .find(|c| c.code == "zeny")
+                .unwrap()
+                .enabled
         );
-        for id in [
-            "credits_earned",
-            "credits_cosmetic",
-            "blessings",
+        assert!(
+            currencies
+                .iter()
+                .filter(|c| c.code != "zeny")
+                .all(|c| !c.enabled),
+            "only zeny is enabled until the server snapshot says so"
+        );
+        for code in [
+            "earned_credit",
+            "cosmetic_credit",
+            "blacksmith_blessing",
             "barter",
             "mora_coin",
             "gray_shard",
+            "bloody_coin",
         ] {
             assert!(
-                units.iter().any(|unit| unit.id == id),
-                "{id} in the built-in catalogue"
+                currencies.iter().any(|c| c.code == code),
+                "{code} in the built-in catalogue"
             );
         }
-        let unit = Unit::parse_line("UNIT\tnew_token\tepisode\tNew Token\t1000999\t3\t1").unwrap();
-        assert_eq!(unit.label, "New Token");
-        assert_eq!(unit.balance, Some(3));
-        assert!(unit.enabled);
-        assert_eq!(
-            Unit::parse_line("UNIT\tbarter\tbarter\tBarter\t0\t-1\t1")
-                .unwrap()
-                .balance,
-            None
+        // Exact backend rows (S_WCurrencies in the server script).
+        let mora =
+            Currency::parse_row("ROW\tcurrency\tmora_coin\t6380\tMora Coin\t1\t5\titem\t100000")
+                .unwrap();
+        assert_eq!(mora.label, "Mora Coin");
+        assert_eq!(mora.item_id, 6380);
+        assert!(mora.enabled);
+        assert_eq!(mora.tax_percent, 5);
+        assert_eq!(mora.kind, "item");
+        assert_eq!(mora.max_price, 100000);
+        assert_eq!(mora.balance, None, "balance is its own row");
+        let balance =
+            Balance::parse_row("ROW\tbalance\tmora_coin\t6380\tMora Coin\t42\t0\titem\t0").unwrap();
+        assert_eq!(balance.code, "mora_coin");
+        assert_eq!(balance.amount, 42);
+        let cosmetic = Currency::parse_row(
+            "ROW\tcurrency\tcosmetic_credit\t0\tCosmetic Credits\t1\t0\tcosmetic_credit\t1000000",
+        )
+        .unwrap();
+        assert_eq!(cosmetic.tax_percent, 0);
+        let disabled =
+            Currency::parse_row("ROW\tcurrency\tgray_shard\t6672\tGray Shard\t0\t5\titem\t100000")
+                .unwrap();
+        assert!(!disabled.enabled);
+        // Catalogue rows are not listing rows, and vice versa.
+        assert!(
+            Row::parse_line("ROW\tcurrency\tmora_coin\t6380\tMora Coin\t1\t5\titem\t100000")
+                .is_none()
+        );
+        assert!(
+            Currency::parse_row("ROW\tlisting\t1\t909\tJellopy\t10\t500\tA\t0\tzeny\t0").is_none()
         );
     }
 
     #[test]
-    fn rows_name_their_unit_and_sort_grouped() {
-        let units = builtin_units();
+    fn rows_name_their_currency_and_sort_grouped() {
+        let currencies = builtin_currencies();
         let mut rows: Vec<Row> = [
             "ROW\tlisting\t1\t909\tJellopy\t10\t500\tA\t0",
-            "ROW\tlisting\t2\t909\tJellopy\t10\t3\tB\t0\tmora_coin\t6380\tMora Coin",
-            "ROW\tlisting\t3\t909\tJellopy\t10\t100\tC\t0\tzeny\t0\t",
-            "ROW\tlisting\t4\t909\tJellopy\t10\t1\tD\t0\tmora_coin\t6380\tMora Coin",
+            "ROW\tlisting\t2\t909\tJellopy\t10\t3\tB\t0\tmora_coin\t6380",
+            "ROW\tlisting\t3\t909\tJellopy\t10\t100\tC\t0\tzeny\t0",
+            "ROW\tlisting\t4\t909\tJellopy\t10\t1\tD\t0\tmora_coin\t6380",
+            "ROW\tlisting\t5\t909\tJellopy\t10\t2\tE\t0\tbarter_12103\t12103",
+            "ROW\tclaim_currency\t6\t6635\tBlacksmith Blessing\t1\t9\tSale\t0\tblacksmith_blessing\t6635",
         ]
         .iter()
         .map(|line| Row::parse_line(line).unwrap())
         .collect();
-        assert_eq!(rows[0].unit_id, "zeny", "v1 rows are zeny");
-        assert_eq!(rows[0].price_label(&units), "500z");
-        assert_eq!(rows[1].price_label(&units), "3 x Mora Coin");
+        assert_eq!(rows[0].currency_code, "zeny", "v1 rows are zeny");
+        assert_eq!(rows[0].price_label(&currencies), "500z");
+        assert_eq!(rows[1].price_label(&currencies), "3 x Mora Coin");
+        assert_eq!(rows[4].price_label(&currencies), "2 x item 12103");
+        assert_eq!(rows[5].price_label(&currencies), "9 x Blacksmith Blessing");
         sort_price_grouped(&mut rows, true);
         let ids: Vec<u64> = rows.iter().map(|row| row.id).collect();
-        assert_eq!(ids, vec![3, 1, 4, 2], "grouped by unit, never converted");
+        assert_eq!(
+            ids,
+            vec![3, 1, 4, 2, 5, 6],
+            "grouped by currency, never converted"
+        );
     }
 }

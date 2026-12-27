@@ -3,7 +3,7 @@
 Auction House UI plugin for Friheim.
 
 Status: intent actions implemented for the graphical Auction House
-window protocol v1/v2 (CZ 0x0F01 intent / ZC 0x0F02 BEGIN/UNIT/ROW/END data,
+window protocol (CZ 0x0F01 intent / ZC 0x0F02 BEGIN/ROW/END data,
 tab-separated, never chat). The shipped window lives in friheim-client
 (`src/ui/auction.rs`); this crate mirrors its actions as intents.
 
@@ -12,11 +12,14 @@ account, offline sales and buy orders. Business rules remain
 authoritative on the server (`npc/custom/friheim/auction_house.txt`):
 every intent is re-validated for items, payment, escrow, fees and limits.
 
-Listings, buy orders and claims can be priced in one payment unit:
-zeny, episode coins/tokens, other valuables (Blessings included), a
-named barter item, credits earned through gameplay, or separate
-cosmetic credits. Units never convert into each other. The server
-enables units with `UNIT` lines; until it does, only zeny is sent.
-Contract: `docs/auction-house-units.md`.
+Listings, buy orders and claims are priced in one currency: zeny, an
+episode coin/token or other valuable as an item currency
+(`blacksmith_blessing`, `mora_coin`, …), any stackable item as
+`barter_<item id>`, earned credits (gameplay only, never bought), or
+cosmetic credits (separate balance, costume items only). Currencies
+never convert into each other. The server's `currencies` snapshot
+(catalogue + balances) is what enables a currency in the client;
+until it arrives only zeny is sent. Contract:
+`docs/auction-house-currencies.md`.
 
 See the umbrella project: https://github.com/admorelli/friheim
