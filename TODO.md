@@ -1,6 +1,7 @@
 # TODO
 
-- Wait for friheim-ui-sdk host API.
-- Design search, sell, buy-order and history windows.
-- Define intents for listing, bidding/buying, cancelling and collecting mail/storage delivery.
+- Graphical window shipped in friheim-client (Browse/Search, Sell, Buy
+  Orders, Mine, Claims, History) over protocol v1; extract it behind
+  the friheim-ui-sdk host API once the plugin host exists.
+- Item icons/tooltips in rows, refine/card detail, expiry countdown.
 - Keep all validation, fees, escrow and anti-abuse checks on the server.
