@@ -1,0 +1,140 @@
+/* Friheim Market UI — shared full-screen Auction House (Allan,
+   2026-12-27). Canonical copy: friheim-market-ui/web/. The site
+   (friheim-site/src/lib/market-ui/) and the launcher
+   (rpatchur/assets/friheim-index.html, between the market-ui
+   markers) vendor this file byte-for-byte; change it here first,
+   then re-vendor. No Gravity art, no copied layout: WoW-style
+   structure (rail left, work area right), Friheim navy/teal/gold
+   skin. Host tokens win when present (site --friheim-*, launcher
+   --fri-*); fallbacks keep the component self-contained. */
+.fmui{
+  --fmui-bg:var(--friheim-surface,var(--fri-card,#0d1626));
+  --fmui-bg2:var(--friheim-bg,#06121f);
+  --fmui-text:var(--friheim-text,var(--fri-text,#eaf2f8));
+  --fmui-muted:var(--friheim-text-muted,var(--fri-muted,#9fc3d8));
+  --fmui-line:var(--friheim-border-soft,var(--fri-line,#ffffff2a));
+  --fmui-teal:var(--friheim-teal-500,var(--fri-teal-400,#2dd4bf));
+  --fmui-teal-ink:#04211d;
+  --fmui-gold:var(--friheim-gold-400,var(--fri-gold-400,#e3b341));
+  --fmui-gold-ink:#231a04;
+  --fmui-err:var(--friheim-error,#fca5a5);
+  --fmui-ok:var(--friheim-success,#5eead4);
+  color:var(--fmui-text);font-size:14px;line-height:1.5;
+  border:1px solid var(--fmui-line);border-radius:16px;
+  background:linear-gradient(160deg,var(--fmui-bg),var(--fmui-bg2));
+  overflow:hidden;text-align:left}
+.fmui *{box-sizing:border-box}
+.fmui button{font:inherit;font-weight:700;border-radius:10px;
+  border:1px solid var(--fmui-line);background:transparent;
+  color:var(--fmui-text);padding:8px 14px;cursor:pointer;min-height:40px}
+.fmui button:hover{border-color:var(--fmui-teal)}
+.fmui button:disabled{opacity:.4;cursor:not-allowed}
+.fmui button:focus-visible,.fmui input:focus-visible,
+.fmui select:focus-visible{outline:3px solid var(--fmui-teal);
+  outline-offset:2px}
+.fmui input,.fmui select{font:inherit;color:var(--fmui-text);
+  background:var(--fmui-bg2);border:1px solid var(--fmui-line);
+  border-radius:10px;padding:9px 11px;min-width:0;min-height:40px}
+.fmui label{display:grid;gap:5px;font-size:12.5px;font-weight:700;
+  color:var(--fmui-muted)}
+.fmui .fmui-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  padding:14px 18px;border-bottom:1px solid var(--fmui-line)}
+.fmui .fmui-head h3{margin:0;font-size:19px;letter-spacing:.3px}
+.fmui .fmui-head .fmui-realm{color:var(--fmui-gold);font-weight:800}
+.fmui .fmui-head .spacer{flex:1}
+.fmui .fmui-payer{min-width:220px}
+.fmui .fmui-body{display:grid;grid-template-columns:248px minmax(0,1fr);
+  min-height:560px}
+.fmui .fmui-rail{border-right:1px solid var(--fmui-line);
+  padding:14px 12px;display:flex;flex-direction:column;gap:16px;
+  background:color-mix(in srgb,var(--fmui-bg2) 55%,transparent)}
+.fmui .fmui-rail h4{margin:0 4px 7px;font-size:11px;letter-spacing:1.2px;
+  text-transform:uppercase;color:var(--fmui-muted)}
+.fmui .fmui-nav{display:grid;gap:4px}
+.fmui .fmui-nav button,.fmui .fmui-cats button{text-align:left;
+  border-color:transparent;padding:9px 11px;display:flex;gap:8px;
+  align-items:center;width:100%}
+.fmui .fmui-nav button[aria-pressed="true"],
+.fmui .fmui-cats button[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--fmui-teal) 18%,transparent);
+  border-color:color-mix(in srgb,var(--fmui-teal) 55%,transparent)}
+.fmui .fmui-badge{margin-left:auto;background:var(--fmui-gold);
+  color:var(--fmui-gold-ink);border-radius:999px;padding:1px 8px;
+  font-size:11.5px;font-weight:800}
+.fmui .fmui-count{margin-left:auto;color:var(--fmui-muted);
+  font-size:12px;font-weight:600}
+.fmui .fmui-cats{display:grid;gap:2px}
+.fmui .fmui-cats button{padding:6px 11px;min-height:34px;font-weight:600}
+.fmui .fmui-filters{display:grid;gap:10px}
+.fmui .fmui-filters .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fmui .fmui-hint{font-size:11.5px;color:var(--fmui-muted);margin:0}
+.fmui .fmui-main{padding:14px 18px 18px;display:flex;
+  flex-direction:column;gap:12px;min-width:0}
+.fmui .fmui-searchbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.fmui .fmui-searchbar .grow{flex:1;min-width:200px}
+.fmui .fmui-chips{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.fmui .fmui-chip{border:1px solid color-mix(in srgb,var(--fmui-gold) 60%,transparent);
+  border-radius:999px;padding:3px 6px 3px 11px;font-size:12px;
+  display:inline-flex;gap:6px;align-items:center}
+.fmui .fmui-chip button{border:0;padding:2px 7px;min-height:0;
+  border-radius:999px;color:var(--fmui-gold)}
+.fmui .fmui-msg{min-height:1.4em;font-weight:700;margin:0}
+.fmui .fmui-msg.err{color:var(--fmui-err)}
+.fmui .fmui-msg.ok{color:var(--fmui-ok)}
+.fmui .fmui-table{display:flex;flex-direction:column;gap:7px}
+.fmui .fmui-thead,.fmui .fmui-row{display:grid;gap:6px 14px;
+  grid-template-columns:minmax(170px,1.6fr) 64px minmax(120px,1fr)
+  minmax(120px,1fr) minmax(110px,.9fr) 92px;align-items:center}
+.fmui .fmui-thead{font-size:11px;letter-spacing:1px;
+  text-transform:uppercase;color:var(--fmui-muted);padding:0 14px}
+.fmui .fmui-row{border:1px solid var(--fmui-line);border-radius:13px;
+  padding:11px 14px;background:color-mix(in srgb,var(--fmui-bg) 72%,transparent)}
+.fmui .fmui-row.selected{border-color:var(--fmui-gold)}
+.fmui .fmui-item{display:flex;gap:11px;align-items:center;min-width:0}
+.fmui .fmui-icon{width:40px;height:40px;flex:none;border-radius:10px;
+  display:grid;place-items:center;font-weight:800;font-size:12px;
+  color:var(--fmui-gold);border:1px solid color-mix(in srgb,var(--fmui-gold) 55%,transparent);
+  background:color-mix(in srgb,var(--fmui-gold) 12%,transparent)}
+.fmui .fmui-item b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmui .fmui-meta{color:var(--fmui-muted);font-size:12px;line-height:1.45}
+.fmui .fmui-price{color:var(--fmui-gold);font-weight:800;min-width:0;overflow-wrap:anywhere}
+.fmui .fmui-price small{display:block;color:var(--fmui-muted);
+  font-weight:600;font-size:11px}
+.fmui .fmui-num{font-variant-numeric:tabular-nums}
+.fmui .fmui-empty{border:1px dashed var(--fmui-line);border-radius:13px;
+  padding:26px 20px;text-align:center;color:var(--fmui-muted)}
+.fmui .fmui-empty b{color:var(--fmui-text);display:block;font-size:16px;
+  margin-bottom:5px}
+.fmui .fmui-detail{border:1px solid color-mix(in srgb,var(--fmui-gold) 55%,transparent);
+  border-radius:14px;padding:16px 18px;display:grid;gap:10px;
+  background:color-mix(in srgb,var(--fmui-gold) 7%,transparent)}
+.fmui .fmui-detail h4{margin:0;font-size:17px}
+.fmui .fmui-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:8px 18px;font-size:13px}
+.fmui .fmui-kv span{color:var(--fmui-muted);display:block;font-size:11.5px}
+.fmui .fmui-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.fmui .fmui-buy{background:var(--fmui-teal);color:var(--fmui-teal-ink);
+  border-color:transparent;padding:10px 22px}
+.fmui .fmui-buy.confirm{background:linear-gradient(180deg,var(--fmui-gold),var(--fmui-gold));
+  color:var(--fmui-gold-ink)}
+.fmui .fmui-pager{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  color:var(--fmui-muted);font-size:13px}
+.fmui .fmui-publish{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:16px}
+.fmui .fmui-panel{border:1px solid var(--fmui-line);border-radius:14px;
+  padding:16px 18px;display:grid;gap:11px;align-content:start}
+.fmui .fmui-panel h4{margin:0;font-size:16px}
+.fmui .fmui-panel p{margin:0;color:var(--fmui-muted);font-size:13.5px}
+.fmui .fmui-mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.fmui.fmui-full{position:fixed;inset:0;z-index:999;border-radius:0;
+  overflow:auto}
+.fmui.fmui-full .fmui-body{min-height:calc(100vh - 74px)}
+@media (max-width:860px){
+  .fmui .fmui-body{grid-template-columns:1fr}
+  .fmui .fmui-rail{border-right:0;border-bottom:1px solid var(--fmui-line)}
+  .fmui .fmui-nav{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .fmui .fmui-cats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .fmui .fmui-thead{display:none}
+  .fmui .fmui-row{grid-template-columns:minmax(0,1fr) auto}
+  .fmui .fmui-publish{grid-template-columns:1fr}
+}

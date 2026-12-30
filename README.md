@@ -4,8 +4,13 @@ Auction House UI plugin for Friheim.
 
 Status: intent actions implemented for the graphical Auction House
 window protocol (CZ 0x0F01 intent / ZC 0x0F02 BEGIN/ROW/END data,
-tab-separated, never chat). The shipped window lives in friheim-client
-(`src/ui/auction.rs`); this crate mirrors its actions as intents.
+tab-separated, never chat), including the full-screen search
+(categories/filters/detail/fee previews, Allan 2026-12-27). The
+shipped window lives in friheim-client (`src/ui/auction.rs`); this
+crate mirrors its actions as intents. The website panel and the
+launcher render the shared web component in `web/` (rail left,
+results/publish right), vendored byte-for-byte into friheim-site
+and friheim-launcher — see `web/README.md`.
 
 The Friheim Auction House replaces alt vending with one storefront per
 account, offline sales and buy orders. Business rules remain

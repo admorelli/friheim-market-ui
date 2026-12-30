@@ -14,10 +14,13 @@ English-first; translations are generated later from the English source.
 Conversation/memory with Allan stay pt-PT; do not write new product or
 repo text in Portuguese.
 
-**Status: architecture TODO, not implemented yet.** This repo is README/TODO
-only until the `friheim-ui-sdk` host API exists. Do not scaffold the crate or
-invent SDK traits locally (YAGNI) — design notes and intent lists belong in
-`TODO.md`; implementation starts from the real SDK.
+**Status: intent crate implemented; SDK extraction still TODO.** The
+crate mirrors the shipped client window's actions as intents
+(including full-screen search/categories/detail/previews) and `web/`
+holds the shared website/launcher Market UI component, vendored
+byte-for-byte into friheim-site and friheim-launcher. Do not invent
+SDK traits locally (YAGNI) — extraction behind the `friheim-ui-sdk`
+host API starts from the real SDK.
 
 ## Boundaries
 
